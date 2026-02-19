@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Zubi Wakko-Chem: S-Million Edition</title>
+    <style>
+        body { margin: 0; background: #050505; color: #fff; font-family: 'Courier New', monospace; overflow: hidden; }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.9); padding: 15px; border: 2px solid #ffcc00; width: 220px; }
+        #molecule-goal { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; background: #ffcc00; color: #000; padding: 10px 20px; font-weight: bold; border-radius: 0 0 10px 10px; }
+        #mission-popup, #menu-overlay, #map-overlay { 
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: #000; border: 4px solid #ffcc00; padding: 25px; z-index: 100; 
+            text-align: center; display: none; max-height: 80vh; overflow-y: auto;
+        }
+        #mission-popup { display: block; }
+        #palette { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 10px; background: #111; z-index: 10; border: 1px solid #444; }
+        .ele-btn { width: 50px; height: 50px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; color: black; border: 3px solid transparent; }
+        .ele-btn.active { border-color: white; box-shadow: 0 0 10px #ffcc00; transform: scale(1.1); }
+        button { cursor: pointer; padding: 8px 15px; font-weight: bold; background: #ffcc00; border: none; margin: 5px; color: #000; }
+        #super-menu { background: #333; padding: 10px; margin-top: 10px; border-radius: 5px; display: none; border: 1px solid #ff5500; }
+        #super-input { width: 80px; padding: 5px; font-weight: bold; text-align: center; }
+        .counter { color: #ffcc00; font-size: 1.2em; margin-bottom: 10px; font-weight: bold; }
+        .goal-met { color: #00ff00 !important; text-shadow: 0 0 10px #00ff00; }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div id="molecule-goal">BUILDING: <span id="target-name">METHANE (CH4)</span></div>
+
+    <div id="mission-popup">
+        <h1 id="pop-state">LOUISIANA (LEVEL 1)</h1>
+        <h2 id="pop-target">MISSION: 88 50</h2>
+        <p id="pop-molecule">Build: Methane (CH4)</p>
+        <button onclick="this.parentElement.style.display='none'">88 50</button>
+    </div>
+
+    <div id="menu-overlay">
+        <h2>93 List (Levels)</h2>
+        <div class="grid" id="level-grid"></div>
+        <button onclick="toggleUI('menu-overlay')">40</button>
+    </div>
+
+    <div id="map-overlay">
+        <h2>Wakko Map</h2>
+        <div id="map-status" style="text-align: left; font-size: 0.8em; columns: 2; margin-bottom: 15px;"></div>
+        <button onclick="toggleUI('map-overlay')">40</button>
+    </div>
+
+    <div id="ui">
+        <div class="counter" id="main-counter">87: <span id="atom-count">0</span> / <span id="atom-target">5</span></div>
+        <h2 id="lvl-display" style="font-size: 1em;">Level 1: Louisiana</h2>
+        <div id="nav-controls">
+            <button onclick="changeLevel(-1)">⬅️</button>
+            <button onclick="changeLevel(1)">➡️</button>
+            <br>
+            <button onclick="toggleUI('menu-overlay')">93</button>
+            <button onclick="toggleUI('map-overlay')">Map</button>
+        </div>
+        
+        <div id="super-menu">
+            <p style="font-size: 0.7em; margin: 0 0 5px 0; color: #ff5500;">88 50 TYPE-IN:</p>
+            <input type="number" id="super-input" placeholder="Qty">
+            <button onclick="executeTypeIn()" style="background: #ff5500; color: #fff;">GO</button>
+            <button onclick="document.getElementById('super-input').value=''" style="background: #444; color: #fff;">40</button>
+        </div>
+    </div>
+
+    <div id="palette"></div>
+    <canvas id="cvs"></canvas>
+
+    <script>
+        const states = ["Louisiana", "Indiana", "Ohio", "Alabama", "Montana", "Colorado", "Idaho", "Texas", "Massachusetts", "New York", "Florida", "DC", "New Mexico", "Tennessee", "New Jersey", "Missouri", "Virginia", "South Dakota", "Pennsylvania", "Maine", "Rhode Island", "Delaware", "New Hampshire", "Vermont", "Connecticut", "Kansas", "Minnesota", "Alaska", "Nebraska", "North Carolina", "Wisconsin", "Washington", "Arizona", "Michigan", "Hawaii", "Mississippi", "Illinois", "South Carolina", "Maryland", "Wyoming", "Utah", "Georgia", "North Dakota", "Kentucky", "Oregon", "Arkansas", "Iowa", "California", "Oklahoma", "Nevada"];
+        const molecules = ["Methane (CH4)", "Water (H2O)", "Carbon Dioxide (CO2)", "Sulfuric Acid (H2SO4)", "Glucose (C6H12O6)", "Ammonia (NH3)", "Ethanol (C2H5OH)", "Propane (C3H8)", "Ozone (O3)", "Salt (NaCl)", "Butane", "Ethane", "Methanol", "Acetic Acid", "Benzene", "Acetone", "Urea", "Nitrous Oxide", "Peroxide", "Maine Mix", "Aspirin", "Caffeine", "Sugar", "Iron Oxide", "Plastic", "DNA", "Vitamin C", "Oxygen", "Nitrogen", "Monoxide", "Formaldehyde", "Glycerin", "Ether", "Chloroform", "Vinyl", "Cyanide", "Radon", "Xenon", "Neon", "Argon", "Krypton", "Baking Soda", "Silver Nitre", "Gold Dust", "Acid Rain", "Biofuel", "Fuel Cell", "Solar Chain", "Fusion Core", "NEVADA S-MILLION"];
+        const targets = [5, 3, 3, 7, 24, 4, 9, 11, 3, 2, 14, 8, 6, 8, 12, 10, 8, 3, 4, 1000000, 21, 24, 45, 5, 6, 100, 20, 2, 2, 2, 4, 14, 9, 5, 6, 2, 1, 1, 1, 1, 1, 6, 5, 1, 10, 50, 50, 100, 500, 1000000];
+        const elementColors = { 'C': 'blue', 'H': 'red', 'O': 'yellow', 'S': 'white', 'Na': '#a29bfe', 'Cl': '#55efc4', 'N': '#fab1a0' };
+
+        const cvs = document.getElementById('cvs');
+        const ctx = cvs.getContext('2d');
+        const countDisplay = document.getElementById('atom-count');
+        const targetDisplay = document.getElementById('atom-target');
+        const paletteDiv = document.getElementById('palette');
+        const sMenu = document.getElementById('super-menu');
+        const sInput = document.getElementById('super-input');
+        cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+
+        let level = 1, atoms = [], totalCount = 0, activeElem = { type: 'C', color: 'blue' };
+
+        function updatePalette() {
+            paletteDiv.innerHTML = '';
+            let formula = molecules[level-1];
+            let currentSet = ['C', 'H', 'O', 'S']; 
+            if(level === 6 || formula.includes('N')) currentSet = ['N', 'H'];
+            if(level === 10) currentSet = ['Na', 'Cl'];
+
+            currentSet.forEach(s => {
+                let btn = document.createElement('div');
+                btn.className = 'ele-btn' + (activeElem.type === s ? ' active' : '');
+                btn.style.background = elementColors[s] || 'gray';
+                btn.innerText = s;
+                btn.onclick = () => { activeElem = { type: s, color: btn.style.background }; updatePalette(); };
+                paletteDiv.appendChild(btn);
+            });
+        }
+
+        function updateLevelUI() {
+            atoms = []; totalCount = 0; 
+            countDisplay.innerText = "0";
+            countDisplay.classList.remove('goal-met');
+            targetDisplay.innerText = targets[level-1].toLocaleString();
+            document.getElementById('target-name').innerText = molecules[level-1];
+            document.getElementById('lvl-display').innerText = "Level " + level + ": " + states[level-1];
+            document.getElementById('pop-state').innerText = states[level-1].toUpperCase();
+            document.getElementById('pop-molecule').innerText = "Build: " + molecules[level-1];
+            document.getElementById('mission-popup').style.display = 'block';
+            sMenu.style.display = (level === 5 || level === 6 || level % 10 === 0 || level >= 49) ? "block" : "none";
+            updatePalette();
+        }
+
+        function executeTypeIn() {
+            let val = parseInt(sInput.value) || 0;
+            if (totalCount + val > targets[level-1]) val = targets[level-1] - totalCount;
+            for(let i=0; i<val; i++) {
+                totalCount++;
+                atoms.push({ x: Math.random()*cvs.width, y: Math.random()*cvs.height, ...activeElem });
+            }
+            checkGoal();
+            sInput.value = '';
+        }
+
+        function checkGoal() {
+            countDisplay.innerText = totalCount.toLocaleString();
+            if (totalCount >= targets[level-1]) countDisplay.classList.add('goal-met');
+        }
+
+        cvs.addEventListener('mousedown', (e) => {
+            if (totalCount < targets[level-1]) {
+                totalCount++;
+                atoms.push({ x: e.clientX, y: e.clientY, ...activeElem });
+                if (atoms.length > 60) atoms.shift();
+                checkGoal();
+            }
+        });
+
+        function changeLevel(dir) { level = Math.max(1, Math.min(50, level + dir)); updateLevelUI(); }
+        function toggleUI(id) { document.getElementById(id).style.display = (document.getElementById(id).style.display === 'block') ? 'none' : 'block'; }
+
+        const grid = document.getElementById('level-grid');
+        states.forEach((s, i) => {
+            let btn = document.createElement('button'); btn.innerText = i + 1;
+            btn.onclick = () => { level = i + 1; updateLevelUI(); toggleUI('menu-overlay'); };
+            grid.appendChild(btn);
+        });
+
+        function draw() {
+            ctx.fillStyle = "#050505"; ctx.fillRect(0,0,cvs.width, cvs.height);
+            atoms.forEach(a => {
+                ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, 15, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = (['white', 'yellow', '#55efc4', '#fab1a0'].includes(a.color)) ? 'black' : 'white';
+                ctx.textAlign = "center"; ctx.fillText(a.type, a.x, a.y+5);
+            });
+            requestAnimationFrame(draw);
+        }
+        updateLevelUI(); draw();
+    </script>
+</body>
+</html>
